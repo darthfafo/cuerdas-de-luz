@@ -7,14 +7,15 @@
  * Todo corre en el navegador: ningún cuadro de la cámara sale del dispositivo.
  */
 
-import { IS_TOUCH, testVideoUrl, openCamera, closeCamera, cameraErrorMessage, canRetryCamera, coverMap } from "./lib/camera.js?v=20261124e";
-import { loadVision } from "./lib/vision.js?v=20261124e";
+import { IS_TOUCH, testVideoUrl, openCamera, closeCamera, cameraErrorMessage, canRetryCamera, coverMap } from "./lib/camera.js?v=20261208d";
+import { loadVision } from "./lib/vision.js?v=20261208d";
 import {
   clamp, clamp01, dist, midpoint, palmCenter, isThumbsUp, isGunShape, isThumbCocked, isGripShape, isFist, indexBend, handPose3D,
   sub3, nrm3, cross3, dedupeHands,
-} from "./lib/gestures.js?v=20261124e";
-import { createSpace, Z_DEFAULT, add3, lerp3, dist3, screenToU, handSilhouette } from "./lib/space.js?v=20261124e";
-import { loadThree, randomGunStyle, easeOutBack, makeEnvironment, disposeObject, orientGun, buildGunModel, animateGun } from "./lib/gun3d.js?v=20261124e";
+} from "./lib/gestures.js?v=20261208d";
+import { createSpace, Z_DEFAULT, add3, lerp3, dist3, screenToU, handSilhouette } from "./lib/space.js?v=20261208d";
+import { createDrums } from "./lib/drums.js?v=20261208d";
+import { loadThree, randomGunStyle, easeOutBack, makeEnvironment, disposeObject, orientGun, buildGunModel, animateGun } from "./lib/gun3d.js?v=20261208d";
 
 // ───────────────────────── Configuración ─────────────────────────
 const SITE_URL = "https://darthfafo.github.io/cuerdas-de-luz/";
@@ -62,7 +63,7 @@ const ui = {
   intro: $("intro"), ring: $("ring"), prog: $("prog"), status: $("status"),
   introActions: $("introActions"), retry: $("retryBtn"), noCam: $("noCamBtn"), skip: $("skipBtn"),
   rec: $("recBtn"), recLabel: $("recLabel"), recBar: $("recBar"), countdown: $("countdown"),
-  eyes: $("eyesBtn"), view: $("viewBtn"), undo: $("undoBtn"), clear: $("clearBtn"), sound: $("soundBtn"),
+  eyes: $("eyesBtn"), view: $("viewBtn"), drums: $("drumsBtn"), undo: $("undoBtn"), clear: $("clearBtn"), sound: $("soundBtn"),
   helpBtn: $("helpBtn"), help: $("help"), scaleName: $("scaleName"), toast: $("toast"),
   modal: $("clipModal"), clipVideo: $("clipVideo"), clipInfo: $("clipInfo"),
   clipDownload: $("clipDownload"), clipShare: $("clipShare"), clipDiscard: $("clipDiscard"), clipClose: $("clipClose"),
@@ -72,6 +73,7 @@ const ui = {
 let started = false, startedAt = 0, gateReady = false;
 let useCamera = true, showHands = true, showVideo = true, hideEyes = false;
 let scaleIdx = 0;
+let drumsOn = false, drumsSince = 0; // modo batería
 let depthOn = true;          // para tocar una cuerda hay que estar a su profundidad
 const strings = [];
 const sparks = [];
@@ -425,6 +427,7 @@ function processHands(list, now) {
     const size = dist(pts[0], pts[9]);
     st.fist = isFist(pts, world);
     measureDepth(st, pts, world, stale);
+    if (drumsOn) { drumStrike(st, pts, size, now, stale, key); continue; } // en la batería, la mano solo golpea
 
     // Easter egg: con la pistola en la mano, el índice no pellizca ni toca (dispara agua).
     updateGun(st, pts, size, now, world);
@@ -455,11 +458,41 @@ function processHands(list, now) {
     if (now - st.seen > 150) { st.prevTip = null; st.pts = null; st.gunHoldStart = 0; st.gunCharge = 0; st.fist = false; }
     if (st.gun && now - st.seen > 400) dropGun(st);
   }
+  if (drumsOn) return;
   checkFists(now);
   if (fistCharge > 0.15) { // cerrar los dos puños no deja una cuerda por accidente
     cancelMaking();
     for (const st of [hands.L, hands.R]) if (st.pinching) endPinch(st);
   } else updateMaking(now);
+}
+
+// ── Batería (lib/drums.js) ──
+// Golpea un solo punto por mano: la punta del índice o, con el puño cerrado, los nudillos.
+// Cuenta un movimiento rápido hacia abajo que entra en una pieza.
+const drums = createDrums({ space, getAudio: () => (audio && audio.state === "running" && !muted ? { ctx: audio, out: master } : null) });
+function drumStrike(st, pts, size, now, stale, key) {
+  const tip = st.fist ? { x: (pts[5].x + pts[9].x + pts[13].x + pts[17].x) / 4, y: (pts[5].y + pts[9].y + pts[13].y + pts[17].y) / 4 } : pts[8];
+  const prev = st.drumPrev;
+  if (prev && !stale && prev.fist === st.fist) {
+    const pad = drums.strike(key, prev.tip, tip, now - prev.t, size);
+    if (pad) spawnSparks(space.project(pad.center), pad.hue, 18);
+  }
+  st.drumPrev = { tip, fist: st.fist, t: now };
+}
+function toggleDrums() {
+  drumsOn = !drumsOn;
+  drumsSince = performance.now();
+  cancelMaking();
+  for (const st of Object.values(hands)) { if (st.gun) dropGun(st); if (st.pinching) endPinch(st); st.drumPrev = null; }
+  if (drumsOn) {
+    // el kit se arma a la distancia a la que tenés las manos ahora
+    const measured = Object.values(hands).filter((h) => h.measured && h.pts);
+    drums.layout(W, H, measured.length ? measured.reduce((a, h) => a + h.z, 0) / measured.length : Z_DEFAULT);
+    resumeAudio();
+  }
+  ui.drums.classList.toggle("on", drumsOn);
+  ui.drums.setAttribute("aria-pressed", String(drumsOn));
+  toast(drumsOn ? "🥁 Batería: golpeá de arriba hacia abajo. Las cuerdas te esperan." : "Volviste a las cuerdas", { ms: 2600 });
 }
 
 // Con las manos juntas, MediaPipe a veces confunde cuál es cuál: manda la continuidad de la posición.
@@ -1227,8 +1260,11 @@ function render(now, k) {
   const visible = Object.values(hands).filter((st) => st.pts && now - st.seen < 150);
   const depthHelp = updateNear(k, now);
   // de lo más lejano a lo más cercano
-  for (const s of [...strings].sort((p, q) => q.a.z + q.b.z - p.a.z - p.b.z)) drawString(s, t);
-  if (started && depthOn && showVideo && hasVideo() && inView === 0 && now - startedAt > 700) {
+  if (drumsOn) {
+    drums.layout(W, H, drums.z);
+    drums.draw(ctx, k, clamp01(1 - (now - drumsSince - 5000) / 1500));
+  } else for (const s of [...strings].sort((p, q) => q.a.z + q.b.z - p.a.z - p.b.z)) drawString(s, t);
+  if (!drumsOn && started && depthOn && showVideo && hasVideo() && inView === 0 && now - startedAt > 700) {
     for (const st of visible.filter((h) => h.measured).sort((p, q) => q.z - p.z)) drawHandOcclusion(st, t, now);
   }
   drawSparks(k);
@@ -1241,7 +1277,7 @@ function render(now, k) {
   }
   if (depthHelp && inView === 0) drawDepthHelp(depthHelp);
   drawFistCharge();
-  if (inView === 0) drawContact(now);
+  if (inView === 0 && !drumsOn) drawContact(now);
   for (const st of Object.values(hands)) {
     const g = st.gun;
     if (!g) continue;
@@ -1512,6 +1548,7 @@ ui.skip.addEventListener("click", () => start());
 ui.rec.addEventListener("click", toggleRecording);
 ui.eyes.addEventListener("click", toggleEyes);
 ui.view.addEventListener("click", toggleView);
+ui.drums.addEventListener("click", toggleDrums);
 ui.undo.addEventListener("click", undoString);
 ui.clear.addEventListener("click", clearStrings);
 ui.sound.addEventListener("click", toggleMute);
@@ -1528,10 +1565,13 @@ addEventListener("keydown", (e) => {
   const onControl = e.target instanceof Element && e.target.closest("button, a, video");
   if (e.key === "Enter") { if (!onControl) start(); return; }
   if (!started || e.repeat) return;
+  const pad = drumsOn && drums.byKey(e.key);
+  if (pad) { drums.play(pad, 0.85); spawnSparks(space.project(pad.center), pad.hue, 18); return; }
   switch (e.key.toLowerCase()) {
     case "r": toggleRecording(); break;
     case "o": toggleEyes(); break;
     case "d": toggleView(); break;
+    case "b": toggleDrums(); break;
     case "p": toggleDepth(); break;
     case "z": undoString(); break;
     case "c": clearStrings(); break;
@@ -1557,6 +1597,11 @@ canvas.addEventListener("pointerdown", (e) => {
   if (ui.help.classList.contains("show")) setHelp(false); // tocar el lienzo cierra la ayuda
   try { canvas.setPointerCapture(e.pointerId); } catch { /* sin captura: el gesto sigue igual */ }
   const p = pointerPos(e);
+  if (drumsOn && !space.view.on) { // en la batería, tocar o hacer clic es golpear
+    const pad = drums.hitAt(p);
+    if (pad) { spawnSparks(p, pad.hue, 18); haptic(); }
+    return;
+  }
   pointers.set(e.pointerId, { start: p, cur: p, last: p, lastT: e.timeStamp, plucked: false, mouse: e.pointerType === "mouse", orbit: space.view.on });
 });
 canvas.addEventListener("pointermove", (e) => {
@@ -1570,7 +1615,7 @@ canvas.addEventListener("pointermove", (e) => {
   } else if (ptr) {
     if (!ptr.mouse && pluckAlong(ptr.last, p, e.timeStamp - ptr.lastT)) { ptr.plucked = true; haptic(); }
     ptr.cur = p; ptr.last = p; ptr.lastT = e.timeStamp;
-  } else if (e.pointerType === "mouse" && !space.view.on) {
+  } else if (e.pointerType === "mouse" && !space.view.on && !drumsOn) {
     if (hover) pluckAlong(hover, p, e.timeStamp - hoverT);
     hover = p; hoverT = e.timeStamp;
   }
@@ -1645,7 +1690,7 @@ async function boot() {
 }
 
 // Solo en localhost con ?video=…: deja ver el estado desde la consola para probar sin cámara.
-if (TEST_VIDEO) window.__cuerdas = { getMaking: () => making, getContact: () => contact, keepIdentity, space, addString, pluckAlong, processHands, hands, strings, drops, IS_TOUCH, getBridge: () => bridge, getDetectCost: () => detectCost };
+if (TEST_VIDEO) window.__cuerdas = { drums, toggleDrums, getMaking: () => making, getContact: () => contact, keepIdentity, space, addString, pluckAlong, processHands, hands, strings, drops, IS_TOUCH, getBridge: () => bridge, getDetectCost: () => detectCost };
 
 updateRecUI();
 updateSoundUI();

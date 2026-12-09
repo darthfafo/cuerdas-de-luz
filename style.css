@@ -237,9 +237,11 @@ body.live .controls .btn { pointer-events: auto; }
 
 /* En teléfonos angostos, "Grabar" es solo el punto rojo; al grabar muestra el tiempo y esconde la vista 3D */
 @media (max-width: 420px) {
-  .controls .btn.rec:not(.recording):not(.arming) { width: 40px; padding: 0; }
+  .controls { gap: 4px; }
+  .controls .btn { width: 38px; height: 38px; }
+  .controls .btn.rec:not(.recording):not(.arming) { width: 38px; padding: 0; }
   .controls .btn.rec:not(.recording):not(.arming) .label { display: none; }
-  .controls:has(.rec.recording) #viewBtn, .controls:has(.rec.arming) #viewBtn { display: none; }
+  .controls:has(.rec.recording) :is(#viewBtn, #undoBtn), .controls:has(.rec.arming) :is(#viewBtn, #undoBtn) { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

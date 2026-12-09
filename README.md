@@ -34,6 +34,16 @@ No se instala nada, no hay que crear cuenta y no hay servidor: todo pasa en tu n
 
 > ¿El 👍 no te sale? Tocá **Empezar sin gesto** o apretá `Enter`. ¿No tenés cámara? Está **Usar sin cámara**.
 
+### 🥁 Batería virtual
+
+Con el botón **Batería** (o `B`) aparece un kit de siete piezas frente a vos, en perspectiva y a la distancia de tus manos: hi-hat, redoblante, dos toms, platillo, tom de piso y bombo.
+
+- **Se golpea de arriba hacia abajo** con la punta del índice (o con el puño, que golpea con los nudillos). Más rápido, más fuerte; un movimiento lento, de costado o hacia arriba no suena.
+- Las dos manos tocan a la vez. Cada golpe suena en una sola pieza, aunque al bajar pases cerca de otra.
+- Con el mouse o el dedo, tocás las piezas; en la compu, las teclas `1` a `7` también las tocan.
+- Los sonidos se arman en el momento con osciladores y ruido (no hay archivos de audio), y salen en los clips que grabás.
+- Mientras tocás la batería, las cuerdas quedan escondidas y sus gestos en pausa, para que un golpe no termine creando una cuerda.
+
 ### El espacio es 3D
 
 Cada cuerda vive a una distancia real de la cámara. Si estirás una con una mano cerca y la otra lejos, queda inclinada hacia el fondo.
@@ -59,6 +69,7 @@ Cada cuerda vive a una distancia real de la cámara. Si estirás una con una man
 |---|:---:|---|
 | ● Grabar clip | `R` | Graba 20 segundos con imagen y sonido |
 | Ocultar ojos | `O` | Te pone una barra negra sobre los ojos (también sale en el clip) |
+| 🥁 Batería | `B` | Cambia a la batería virtual (las cuerdas te esperan escondidas). `1`–`7` también golpean |
 | Vista 3D | `D` | Muestra el espacio desde otro ángulo (arrastrá para girarlo) |
 | | `P` | Prende y apaga la profundidad (apagada, se toca desde cualquier distancia) |
 | Deshacer | `Z` | Borra la última cuerda |
@@ -184,6 +195,7 @@ lib/camera.js          abrir la cámara, errores, mapeo a la pantalla
 lib/vision.js          cargar los modelos de MediaPipe
 lib/gestures.js        gestos (pulgar arriba, pistolita, gatillo) y la pose 3D de la mano
 lib/space.js           el espacio 3D: profundidad de la mano, perspectiva, vista 3D y contorno de la mano
+lib/drums.js           la batería: el kit en 3D, los golpes y los sonidos
 lib/gun3d.js           la pistola de agua en 3D (three.js) y los reflejos
 manifest.webmanifest   para instalarla como app en el celu
 assets/                íconos e imágenes para compartir en redes
